@@ -2,44 +2,27 @@ use std::fmt::Display;
 use std::io::Write;
 use std::sync::mpsc::SendError;
 
-#[derive(Debug)]
+use thiserror::Error;
+
+#[derive(Debug, Error)]
 pub enum AppError {
+    #[error("File error: {0}")]
     FileError(String),
-    Io(std::io::Error),
-    Hdf5(hdf5_metno::Error),
+    #[error("IO Error: {0}")]
+    Io(#[from] std::io::Error),
+    #[error("HDF5 Error: {0}")]
+    Hdf5(#[from] hdf5_metno::Error),
+    #[error("Channel Error: {0}")]
     ChannelError(String),
+    #[error("Clipboard Error: {0}")]
     ClipboardError(String),
+    #[error("Invalid Command: {0}")]
     InvalidCommand(String),
 }
 
-impl Display for AppError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            AppError::Io(err) => write!(f, "IO Error: {}", err),
-            AppError::Hdf5(err) => write!(f, "HDF5 Error: {}", err),
-            AppError::ChannelError(c) => write!(f, "Channel Error: {}", c),
-            AppError::ClipboardError(msg) => write!(f, "Clipboard Error: {}", msg),
-            AppError::InvalidCommand(cmd) => write!(f, "Invalid Command: {}", cmd),
-            AppError::FileError(x) => write!(f, "File error: {x}"),
-        }
-    }
-}
-
-impl From<std::io::Error> for AppError {
-    fn from(err: std::io::Error) -> Self {
-        AppError::Io(err)
-    }
-}
-
-impl From<hdf5_metno::Error> for AppError {
-    fn from(err: hdf5_metno::Error) -> Self {
-        AppError::Hdf5(err)
-    }
-}
-
 impl<T> From<SendError<T>> for AppError {
-    fn from(x: SendError<T>) -> Self {
-        AppError::ChannelError(format!("Failed to send message: {}", x))
+    fn from(_: SendError<T>) -> Self {
+        AppError::ChannelError("Failed to send message on channel".to_string())
     }
 }
 

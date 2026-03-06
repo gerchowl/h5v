@@ -2,7 +2,7 @@ use std::{cell::RefCell, rc::Rc};
 
 use hdf5_metno::{types::VarLenUnicode, Attribute, Dataset, File, Group, LinkType};
 use ratatui::{
-    style::{Style, Stylize},
+    style::Style,
     text::{Line, Span},
 };
 
@@ -66,164 +66,64 @@ pub struct DatasetMeta {
     pub is_link: bool,
     pub filename: String,
 }
+/// Build a styled name=value line pair for attribute rendering.
+fn make_attr_line(name: &str, value: String, min_panel_width: u16) -> (Line<'static>, Line<'static>) {
+    let name_span = Span::styled(
+        name.to_string(),
+        Style::default().fg(color_consts::VARIABLE_BLUE_BUILTIN).bold(),
+    );
+    let value_span = Span::styled(
+        value,
+        Style::default().fg(color_consts::BUILT_IN_VALUE_COLOR).bold(),
+    );
+    let name_len = name.len();
+    let extra = match min_panel_width as usize - name_len {
+        0..=1 => 1,
+        n => n,
+    };
+    let helper = Span::styled(
+        "─".repeat(extra - 1),
+        Style::default().fg(color_consts::LINES_COLOR),
+    );
+    let equals = Span::styled("=", Style::default().fg(color_consts::EQUAL_SIGN_COLOR));
+    (
+        Line::from(vec![name_span, helper, equals]),
+        Line::from(vec![value_span]),
+    )
+}
+
+fn min_panel(longest_name: u16) -> u16 {
+    if longest_name < 8 { 8 } else { longest_name }
+}
+
 impl GroupMeta {
     pub fn render(&self, longest_name: u16) -> Vec<(Line<'static>, Line<'static>)> {
-        let min_first_panel = match longest_name {
-            0..8 => 8,
-            8..=u16::MAX => longest_name,
-        };
-        let mut data_set_attrs = vec![];
-
+        let panel = min_panel(longest_name);
+        let mut lines = vec![];
         if self.is_link {
-            let external_filename = Span::styled(
-                "link",
-                Style::default()
-                    .fg(color_consts::VARIABLE_BLUE_BUILTIN)
-                    .bold(),
-            );
-            let external_value = Span::styled(
-                self.filename.clone(),
-                Style::default()
-                    .fg(color_consts::BUILT_IN_VALUE_COLOR)
-                    .bold(),
-            );
-            data_set_attrs.push((external_filename, external_value));
+            lines.push(make_attr_line("link", self.filename.clone(), panel));
         }
-
-        let mut lines: Vec<(Line<'static>, Line<'static>)> = vec![];
-        for (name, value) in data_set_attrs {
-            let name_len = name.width();
-            let extra_name_space = match min_first_panel as usize - name_len {
-                0..=1 => 1,
-                _ => min_first_panel as usize - name_len,
-            };
-            let name_helper_line = Span::styled(
-                "─".repeat(extra_name_space - 1),
-                Style::default().fg(color_consts::LINES_COLOR),
-            );
-            let equals_sign =
-                Span::styled("=", Style::default().fg(color_consts::EQUAL_SIGN_COLOR));
-            let name_line = Line::from(vec![name, name_helper_line, equals_sign]);
-
-            let value_line = Line::from(vec![value]);
-            lines.push((name_line, value_line));
-        }
-
         lines
     }
 }
 
 impl DatasetMeta {
     pub fn render(&self, longest_name: u16) -> Vec<(Line<'static>, Line<'static>)> {
-        let min_first_panel = match longest_name {
-            0..8 => 8,
-            8..=u16::MAX => longest_name,
-        };
-        let mut data_set_attrs = vec![];
-        let type_name = Span::styled(
-            "type",
-            Style::default()
-                .fg(color_consts::VARIABLE_BLUE_BUILTIN)
-                .bold(),
-        );
-        let type_value = Span::styled(
-            self.data_type_string(),
-            Style::default()
-                .fg(color_consts::BUILT_IN_VALUE_COLOR)
-                .bold(),
-        );
-        data_set_attrs.push((type_name, type_value));
+        let panel = min_panel(longest_name);
+        let mut lines = vec![];
 
-        let size_name = Span::styled(
-            "size",
-            Style::default()
-                .fg(color_consts::VARIABLE_BLUE_BUILTIN)
-                .bold(),
-        );
-        let size_value = Span::styled(
-            self.size_string(),
-            Style::default()
-                .fg(color_consts::BUILT_IN_VALUE_COLOR)
-                .bold(),
-        );
-        data_set_attrs.push((size_name, size_value));
-        let shape_name = Span::styled(
-            "shape",
-            Style::default()
-                .fg(color_consts::VARIABLE_BLUE_BUILTIN)
-                .bold(),
-        );
-        let shape_value = Span::styled(
-            self.shape_string(),
-            Style::default()
-                .fg(color_consts::BUILT_IN_VALUE_COLOR)
-                .bold(),
-        );
-        data_set_attrs.push((shape_name, shape_value));
+        lines.push(make_attr_line("type", self.data_type_string(), panel));
+        lines.push(make_attr_line("size", self.size_string(), panel));
+        lines.push(make_attr_line("shape", self.shape_string(), panel));
+
         if let Some(chunk_shape) = &self.chunk_shape_string() {
-            let chunk_name = Span::styled(
-                "chunk",
-                Style::default()
-                    .fg(color_consts::VARIABLE_BLUE_BUILTIN)
-                    .bold(),
-            );
-            let chunk_value = Span::styled(
-                chunk_shape.to_string(),
-                Style::default()
-                    .fg(color_consts::BUILT_IN_VALUE_COLOR)
-                    .bold(),
-            );
-            data_set_attrs.push((chunk_name, chunk_value));
+            lines.push(make_attr_line("chunk", chunk_shape.to_string(), panel));
         }
-
         if self.is_link {
-            let external_filename = Span::styled(
-                "link",
-                Style::default()
-                    .fg(color_consts::VARIABLE_BLUE_BUILTIN)
-                    .bold(),
-            );
-            let external_value = Span::styled(
-                self.filename.clone(),
-                Style::default()
-                    .fg(color_consts::BUILT_IN_VALUE_COLOR)
-                    .bold(),
-            );
-            data_set_attrs.push((external_filename, external_value));
+            lines.push(make_attr_line("link", self.filename.clone(), panel));
         }
         if let Some(l_name) = &self.link_name {
-            let link_name_span = Span::styled(
-                "origin",
-                Style::default()
-                    .fg(color_consts::VARIABLE_BLUE_BUILTIN)
-                    .bold(),
-            );
-            let link_value_span = Span::styled(
-                l_name.clone(),
-                Style::default()
-                    .fg(color_consts::BUILT_IN_VALUE_COLOR)
-                    .bold(),
-            );
-            data_set_attrs.push((link_name_span, link_value_span));
-        }
-
-        let mut lines: Vec<(Line<'static>, Line<'static>)> = vec![];
-        for (name, value) in data_set_attrs {
-            let name_len = name.width();
-            let extra_name_space = match min_first_panel as usize - name_len {
-                0..=1 => 1,
-                _ => min_first_panel as usize - name_len,
-            };
-            let name_helper_line = Span::styled(
-                "─".repeat(extra_name_space - 1),
-                Style::default().fg(color_consts::LINES_COLOR),
-            );
-            let equals_sign =
-                Span::styled("=", Style::default().fg(color_consts::EQUAL_SIGN_COLOR));
-            let name_line = Line::from(vec![name, name_helper_line, equals_sign]);
-
-            let value_line = Line::from(vec![value]);
-            lines.push((name_line, value_line));
+            lines.push(make_attr_line("origin", l_name.clone(), panel));
         }
 
         lines
@@ -340,7 +240,7 @@ impl HasChildren for Group {
                         let ds = ExternalDataset::LinkEstablished(ds);
                         objects.push(ds);
                     }
-                    Err(e) => {
+                    Err(_) => {
                         let broken_link = ExternalDataset::LinkBroken(
                             name.to_string(),
                             group.filename().to_string(),
@@ -512,32 +412,7 @@ pub enum Node {
 
 impl Node {
     pub fn render(&self, longest_name: u16) -> (Line<'static>, Line<'static>) {
-        let min_first_panel = match longest_name {
-            0..8 => 8,
-            8..=u16::MAX => longest_name,
-        };
-        let path = self.path();
-        let name_styled = Span::styled(
-            "path",
-            Style::default()
-                .fg(color_consts::VARIABLE_BLUE_BUILTIN)
-                .bold(),
-        );
-        let extra_name_space = min_first_panel as usize - "path".len();
-        let name_helper_line = Span::styled(
-            "─".repeat(extra_name_space - 1),
-            Style::default().fg(color_consts::LINES_COLOR),
-        );
-        let equals_sign = Span::styled("=", Style::default().fg(color_consts::EQUAL_SIGN_COLOR));
-        let name_line = Line::from(vec![name_styled, name_helper_line, equals_sign]);
-        let path_styled = Span::styled(
-            path,
-            Style::default()
-                .fg(color_consts::BUILT_IN_VALUE_COLOR)
-                .bold(),
-        );
-        let path_line = Line::from(vec![path_styled]);
-        (name_line, path_line)
+        make_attr_line("path", self.path(), min_panel(longest_name))
     }
 }
 
@@ -588,20 +463,17 @@ impl ComputedAttributes {
     ) -> Vec<(Line<'static>, Line<'static>)> {
         let mut rendered_attributes = vec![];
         for (name, attr) in attributes {
-            let name = name.to_string();
-            let name_len = name.len();
-            let name_styled = Span::styled(
-                name,
+            let name_span = Span::styled(
+                name.to_string(),
                 Style::default().fg(color_consts::VARIABLE_BLUE).bold(),
             );
-            let extra_name_space = name_area_width - name_len;
-            let name_helper_line = Span::styled(
-                "─".repeat(extra_name_space - 1),
+            let extra = name_area_width.saturating_sub(name.len()).max(1);
+            let helper = Span::styled(
+                "─".repeat(extra - 1),
                 Style::default().fg(color_consts::LINES_COLOR),
             );
-            let equals_sign =
-                Span::styled("=", Style::default().fg(color_consts::EQUAL_SIGN_COLOR));
-            let name_line = Line::from(vec![name_styled, name_helper_line, equals_sign]);
+            let equals = Span::styled("=", Style::default().fg(color_consts::EQUAL_SIGN_COLOR));
+            let name_line = Line::from(vec![name_span, helper, equals]);
 
             let value_line = match sprint_attribute(attr) {
                 Ok(l) => l,
@@ -697,47 +569,26 @@ impl H5FNode {
     }
 
     pub fn content_show_modes(&self) -> Vec<ContentShowMode> {
-        let mut result = vec![];
+        let Node::Dataset(_, dataset_meta) = &self.node else {
+            return vec![];
+        };
 
-        match &self.node {
-            Node::File(_) => {}
-            Node::Broken(_, _, _) => {}
-            Node::Group(_, _) => {}
-            Node::Dataset(_, dataset_meta) => match dataset_meta.matrixable {
-                Some(matrix_renderable) => match matrix_renderable {
-                    MatrixRenderType::Float64 => {
-                        if dataset_meta.shape.iter().any(|x| *x > 1) {
-                            result.push(ContentShowMode::Matrix);
-                        }
-                        result.push(ContentShowMode::Preview);
-                    }
-                    MatrixRenderType::Uint64 => {
-                        if dataset_meta.shape.iter().any(|x| *x > 1) {
-                            result.push(ContentShowMode::Matrix);
-                        }
-                        result.push(ContentShowMode::Preview);
-                    }
-                    MatrixRenderType::Int64 => {
-                        if dataset_meta.shape.iter().any(|x| *x > 1) {
-                            result.push(ContentShowMode::Matrix);
-                        }
-                        result.push(ContentShowMode::Preview);
-                    }
-                    MatrixRenderType::Compound => {
-                        if dataset_meta.shape.iter().any(|x| *x > 1) {
-                            result.push(ContentShowMode::Matrix);
-                        }
-                    }
-                    MatrixRenderType::Strings => {
-                        if dataset_meta.shape.iter().any(|x| *x > 1) {
-                            result.push(ContentShowMode::Matrix);
-                        }
-                        result.push(ContentShowMode::Preview);
-                    }
-                },
-                None => result.push(ContentShowMode::Preview),
-            },
+        let Some(matrix_renderable) = dataset_meta.matrixable else {
+            return vec![ContentShowMode::Preview];
+        };
+
+        let mut result = vec![];
+        let has_multi_element_dim = dataset_meta.shape.iter().any(|x| *x > 1);
+
+        if has_multi_element_dim {
+            result.push(ContentShowMode::Matrix);
         }
+
+        // Compound types only support matrix view
+        if matrix_renderable != MatrixRenderType::Compound {
+            result.push(ContentShowMode::Preview);
+        }
+
         result
     }
 

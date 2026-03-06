@@ -14,6 +14,16 @@ pub struct CommandState {
     pub last_command: Command,
 }
 
+impl Default for CommandState {
+    fn default() -> Self {
+        Self {
+            command_buffer: String::new(),
+            cursor: 0,
+            last_command: Command::Noop,
+        }
+    }
+}
+
 impl CommandState {
     pub fn parse_command(&mut self) -> Result<Command, AppError> {
         let command = self.command_buffer.trim();

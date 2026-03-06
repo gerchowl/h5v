@@ -93,11 +93,32 @@ pub struct AttributeCursor {
     pub attribute_offset: usize,
 }
 
+impl Default for AttributeCursor {
+    fn default() -> Self {
+        Self {
+            attribute_index: 0,
+            attribute_offset: 0,
+            attribute_view_selection: AttributeViewSelection::Name,
+        }
+    }
+}
+
 pub struct MatrixViewState {
     pub col_offset: usize,
     pub row_offset: usize,
     pub rows_currently_available: usize,
     pub cols_currently_available: usize,
+}
+
+impl Default for MatrixViewState {
+    fn default() -> Self {
+        Self {
+            col_offset: 0,
+            row_offset: 0,
+            rows_currently_available: 0,
+            cols_currently_available: 0,
+        }
+    }
 }
 
 pub enum SegmentType {
@@ -110,6 +131,16 @@ pub struct SegmentState {
     pub idx: i32,
     pub segumented: SegmentType,
     pub segment_count: i32,
+}
+
+impl Default for SegmentState {
+    fn default() -> Self {
+        Self {
+            idx: 0,
+            segment_count: 0,
+            segumented: SegmentType::NoSegment,
+        }
+    }
 }
 
 pub struct AppState<'a> {

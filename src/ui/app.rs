@@ -14,7 +14,7 @@ use ratatui::{
     },
     layout::{Alignment, Constraint, Layout, Rect},
     prelude::CrosstermBackend,
-    style::{Color, Style, Stylize},
+    style::{Color, Style},
     text::Text,
     widgets::{Block, Borders, Paragraph, Wrap},
     Frame, Terminal,
@@ -28,8 +28,9 @@ use crate::{
 };
 
 use super::{
-    command::{Command, CommandState},
+    command::CommandState,
     command_view::render_command_dialog,
+    help::render_help,
     image_preview::{
         handle_image_load, handle_image_resize, handle_imagefs_load, handle_imagefsvlen_load,
         ImageLoadedResult, ImageResizeResult,
@@ -40,6 +41,7 @@ use super::{
         self, AppState, AttributeCursor, ContentShowMode, Focus, ImgState, LastFocused,
         MatrixViewState, Mode,
     },
+    status_bar::render_status_bar,
     tree_view::render_tree,
 };
 
@@ -132,6 +134,7 @@ fn main_recover_loop(
     })?;
 
     let (tx_events, rx_events) = channel();
+    #[allow(deprecated)]
     let picker = Picker::from_query_stdio().unwrap_or(Picker::from_fontsize((7, 14)));
     let tx_events_2 = tx_events.clone();
     let tx_load_img = handle_image_resize(tx_events_2);
@@ -152,39 +155,17 @@ fn main_recover_loop(
         picker: picker.clone(),
     };
 
-    let matrix_view_state = MatrixViewState {
-        col_offset: 0,
-        row_offset: 0,
-        rows_currently_available: 0,
-        cols_currently_available: 0,
-    };
     let clipboard = Clipboard::new()
         .map_err(|e| AppError::ClipboardError(format!("Failed to initialize clipboard: {}", e)))?;
-
-    let segment_state = state::SegmentState {
-        idx: 0,
-        segment_count: 0,
-        segumented: state::SegmentType::NoSegment,
-    };
-
-    let command_state = CommandState {
-        command_buffer: String::new(),
-        last_command: Command::Noop,
-        cursor: 0,
-    };
 
     let mut state = AppState {
         root: h5f.root.clone(),
         multi_chart: MultiChartState::new(picker.clone()),
-        segment_state,
-        command_state,
+        segment_state: state::SegmentState::default(),
+        command_state: CommandState::default(),
         treeview: vec![],
         tree_view_cursor: 0,
-        attributes_view_cursor: AttributeCursor {
-            attribute_index: 0,
-            attribute_offset: 0,
-            attribute_view_selection: state::AttributeViewSelection::Name,
-        },
+        attributes_view_cursor: AttributeCursor::default(),
         focus: Focus::Tree(LastFocused::Attributes),
         clipboard,
         mode: Mode::Normal,
@@ -193,7 +174,7 @@ fn main_recover_loop(
         show_tree_view: true,
         content_mode: ContentShowMode::Preview,
         img_state,
-        matrix_view_state,
+        matrix_view_state: MatrixViewState::default(),
     };
 
     state.compute_tree_view();
@@ -206,16 +187,25 @@ fn main_recover_loop(
             return state.multi_chart.render(frame);
         }
 
+        // Split frame into main area + status bar
+        let frame_area = frame.area();
+        let layout = Layout::default()
+            .direction(ratatui::layout::Direction::Vertical)
+            .constraints([Constraint::Min(1), Constraint::Length(1)])
+            .split(frame_area);
+        let main_area = layout[0];
+        let status_area = layout[1];
+
         let show_tree_view = state.show_tree_view;
 
         let main_display_area = match show_tree_view {
             true => {
-                let areas = make_panels_rect(frame.area(), state.mode.clone());
+                let areas = make_panels_rect(main_area, state.mode.clone());
                 let (tree_area, main_display_area) = (areas[0], areas[1]);
                 render_tree(frame, tree_area, state);
                 main_display_area
             }
-            false => frame.area(),
+            false => main_area,
         };
 
         match state.mode {
@@ -231,6 +221,8 @@ fn main_recover_loop(
             Mode::Help => {}       // already handled above,
             Mode::MultiChart => {} // already handled above,
         }
+
+        render_status_bar(frame, status_area, state);
     };
 
     // First time draw nice state
@@ -352,18 +344,3 @@ fn render_error(frame: &mut Frame<'_>, error: &str) {
     frame.render_widget(error_paragraph, frame.area());
 }
 
-fn render_help(frame: &mut Frame<'_>) {
-    let help_text = Text::from("Press 'q' to quit");
-    let help_paragraph = Paragraph::new(help_text)
-        .block(
-            Block::default()
-                .borders(Borders::ALL)
-                .border_style(Style::default().fg(Color::LightGreen))
-                .border_type(ratatui::widgets::BorderType::Rounded)
-                .title("Help")
-                .title_style(Style::default().fg(Color::Yellow).bold())
-                .title_alignment(Alignment::Center),
-        )
-        .wrap(Wrap { trim: true });
-    frame.render_widget(help_paragraph, frame.area());
-}
